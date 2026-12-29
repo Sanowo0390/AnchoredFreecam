@@ -332,7 +332,7 @@ final class FreecamManager {
                 ? body.getFallDistance()
                 : session.fallDistance();
         boolean bodyPhysical = !session.bodyHovering() && body != null && body.isValid()
-                && (!body.isOnGround() || WaterContact.touches(body));
+                && needsPhysics(body);
 
         boolean returned = false;
         if (returnToAnchor) {
@@ -768,7 +768,7 @@ final class FreecamManager {
 
                 // A body in water retains native current/buoyancy physics. Only
                 // a dry grounded body is anchored; falling into water stays physical.
-                boolean physical = !body.isOnGround() || WaterContact.touches(body);
+                boolean physical = needsPhysics(body);
                 if (session.bodyHovering()) {
                     // Use the state captured BEFORE enabling camera flight.
                     // Survival cameras also fly, but their bodies must still fall.
@@ -1151,6 +1151,11 @@ final class FreecamManager {
         }
     }
 
+    private static boolean needsPhysics(LivingEntity entity) {
+        return WaterContact.touches(entity) || (!entity.isOnGround()
+                && (entity.getVelocity().getY() > 0 || !BambooSupport.supported(entity)));
+    }
+
     private Mannequin spawnBody(Player player, Location anchor) {
         Mannequin body = player.getWorld().spawn(anchor, Mannequin.class, mannequin -> {
             mannequin.setProfile(ResolvableProfile.resolvableProfile(player.getPlayerProfile()));
@@ -1158,7 +1163,7 @@ final class FreecamManager {
             mannequin.setMainHand(player.getMainHand());
 
             boolean airborne = !shouldHoverBody(player)
-                    && (!player.isOnGround() || WaterContact.touches(player));
+                    && needsPhysics(player);
             mannequin.setImmovable(!airborne);
             mannequin.setGravity(airborne);
             mannequin.setAI(false);

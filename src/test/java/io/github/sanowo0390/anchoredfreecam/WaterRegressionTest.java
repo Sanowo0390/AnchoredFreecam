@@ -202,6 +202,61 @@ class WaterRegressionTest {
         tasks.forEach(Runnable::run);
     }
 
+    private Block bambooAtEdge() {
+        when(world.getMaxHeight()).thenReturn(320);
+        when(player.getWidth()).thenReturn(0.6);
+        when(body.getWidth()).thenReturn(0.6);
+        Block stalk = mock(Block.class);
+        var shape = mock(org.bukkit.util.VoxelShape.class);
+        when(shape.getBoundingBoxes()).thenReturn(List.of(
+                new org.bukkit.util.BoundingBox(0.7, 0, 0.35, 0.85, 1, 0.5)));
+        when(stalk.getCollisionShape()).thenReturn(shape);
+        when(stalk.getType()).thenReturn(Material.BAMBOO);
+        when(world.getBlockAt(-1, 63, 0)).thenReturn(stalk);
+        camera.setZ(0.4);
+        bodyLocation.setZ(0.4);
+        return stalk;
+    }
+
+    @Test
+    void bambooSupportsFreshBodyUntilStalkBreaks() {
+        Block stalk = bambooAtEdge();
+        when(body.isOnGround()).thenReturn(false);
+        environment.run();
+        verify(body).setImmovable(true);
+        verify(body).setGravity(false);
+        when(stalk.getType()).thenReturn(Material.AIR);
+        environment.run();
+        verify(body).setImmovable(false);
+        verify(body).setGravity(true);
+    }
+
+    @Test
+    void bambooStopsCameraDescentOnlyWhileFeetOverlap() {
+        bambooAtEdge();
+        PlayerMoveEvent down = new PlayerMoveEvent(player, camera.clone(), camera.clone().add(0.05, -0.2, 0));
+        listener.onMove(down);
+        assertTrue(down.isCancelled());
+        runQueued();
+        assertEquals(64, camera.getY());
+        assertEquals(0.05, camera.getX());
+        assertTrue(manager.isActive(player));
+        PlayerMoveEvent away = new PlayerMoveEvent(player, camera.clone(), camera.clone().add(0.2, -0.2, 0));
+        listener.onMove(away);
+        assertFalse(away.isCancelled());
+    }
+
+    @Test
+    void bambooDoesNotSuspendBodyAboveStalkOrDuringJump() {
+        bambooAtEdge();
+        bodyLocation.add(0, 0.1, 0);
+        environment.run();
+        bodyLocation.setY(64);
+        when(body.getVelocity()).thenReturn(new Vector(0, 0.3, 0));
+        environment.run();
+        verify(body, times(2)).setGravity(true);
+    }
+
     private TownyGuard installTownyGuard() throws Exception {
         TownyGuard guard = mock(TownyGuard.class);
         Field towny = FreecamManager.class.getDeclaredField("towny");

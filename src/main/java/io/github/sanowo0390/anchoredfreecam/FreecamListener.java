@@ -103,6 +103,18 @@ final class FreecamListener implements Listener {
             correctedWaterMove = true;
         }
 
+        // Preserve horizontal flight but prevent dropping through the stalk
+        // while the destination footprint still rests on its top.
+        boolean bambooCorrection = false;
+        if (to.getY() < from.getY() && !cameraInWater && BambooSupport.at(from, player.getWidth())) {
+            Location level = to.clone();
+            level.setY(from.getY());
+            if (BambooSupport.at(level, player.getWidth())) {
+                to = level;
+                bambooCorrection = true;
+            }
+        }
+
         if (manager.isTownyBlocked(player, to)) {
             event.setCancelled(true);
             manager.townyNotice(player);
@@ -112,12 +124,12 @@ final class FreecamListener implements Listener {
 
         double max = manager.getMaxDistance();
         if (to.distanceSquared(session.anchor()) <= max * max) {
-            if (correctedWaterMove) {
+            if (correctedWaterMove || bambooCorrection) {
                 // Do not setTo(): a server-generated PLUGIN teleport loses our
                 // ownership marker. Apply this correction explicitly next tick.
                 event.setCancelled(true);
                 manager.queueCameraCorrection(player, to);
-                manager.trace(player, "water-move-correction");
+                manager.trace(player, bambooCorrection ? "bamboo-move-correction" : "water-move-correction");
             }
             return;
         }
