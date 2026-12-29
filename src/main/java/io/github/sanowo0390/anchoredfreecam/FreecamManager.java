@@ -1153,7 +1153,7 @@ final class FreecamManager {
 
     private static boolean needsPhysics(LivingEntity entity) {
         return WaterContact.touches(entity) || (!entity.isOnGround()
-                && (entity.getVelocity().getY() > 0 || !BambooSupport.supported(entity)));
+                && (entity.getVelocity().getY() > 0 || !BlockSupport.supported(entity)));
     }
 
     private Mannequin spawnBody(Player player, Location anchor) {

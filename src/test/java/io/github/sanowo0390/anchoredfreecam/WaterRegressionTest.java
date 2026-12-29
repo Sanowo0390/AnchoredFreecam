@@ -257,6 +257,57 @@ class WaterRegressionTest {
         verify(body, times(2)).setGravity(true);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "OAK_FENCE,1.5", "COBBLESTONE_WALL,1.5", "IRON_BARS,1",
+            "GLASS_PANE,1", "OAK_SLAB,0.5", "OAK_STAIRS,0.5",
+            "OAK_TRAPDOOR,0.1875", "WHITE_CARPET,0.0625", "FARMLAND,0.9375"
+    })
+    void partialTopSupportsBodyAndCameraUntilShapeChanges(Material material, double height) {
+        Block support = bambooAtEdge();
+        when(support.getType()).thenReturn(material);
+        var shape = support.getCollisionShape();
+        double half = switch (material) {
+            case IRON_BARS, GLASS_PANE -> 1.0 / 16;
+            case OAK_FENCE -> 2.0 / 16;
+            case COBBLESTONE_WALL -> 4.0 / 16;
+            default -> 0.5;
+        };
+        boolean connected = half < 0.5;
+        var post = new org.bukkit.util.BoundingBox(0.5 - half, 0, 0.5 - half, 0.5 + half, height, 0.5 + half);
+        var top = new org.bukkit.util.BoundingBox(0.5 - half, 0, 0.5 - half, 1, height, 0.5 + half);
+        when(shape.getBoundingBoxes()).thenReturn(material == Material.OAK_STAIRS
+                ? List.of(top, new org.bukkit.util.BoundingBox(0, height, 0, 0.5, 1, 1)) : List.of(top));
+        camera.setX(0.1);
+        bodyLocation.setX(0.1);
+        camera.setY(63 + height);
+        bodyLocation.setY(camera.getY());
+        environment.run();
+        verify(body).setImmovable(true);
+        PlayerMoveEvent down = new PlayerMoveEvent(player, camera.clone(), camera.clone().add(0, -0.1, 0));
+        listener.onMove(down);
+        assertTrue(down.isCancelled());
+        runQueued();
+        assertEquals(63 + height, camera.getY());
+        when(shape.getBoundingBoxes()).thenReturn(connected ? List.of(post) : List.of());
+        environment.run();
+        verify(body).setGravity(true);
+        PlayerMoveEvent away = new PlayerMoveEvent(player, camera.clone(), camera.clone().add(0, -0.1, 0));
+        listener.onMove(away);
+        assertFalse(away.isCancelled());
+    }
+
+    @Test
+    void fenceSideIsNotAStandingSurface() {
+        Block fence = bambooAtEdge();
+        when(fence.getType()).thenReturn(Material.OAK_FENCE);
+        when(fence.getCollisionShape().getBoundingBoxes()).thenReturn(List.of(
+                new org.bukkit.util.BoundingBox(0.5, 0, 0.35, 1, 1.5, 0.5)));
+        assertFalse(BlockSupport.at(camera, 0.6));
+        assertTrue(BlockSupport.at(camera.clone().add(0, 0.5, 0), 0.6));
+        assertFalse(BlockSupport.at(camera.clone().add(0, 0.51, 0), 0.6));
+    }
+
     private TownyGuard installTownyGuard() throws Exception {
         TownyGuard guard = mock(TownyGuard.class);
         Field towny = FreecamManager.class.getDeclaredField("towny");
